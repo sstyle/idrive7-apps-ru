@@ -204,12 +204,14 @@ const overlapOf = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.ma
  * under the tach (its rev bar, gear, readouts, grade and arrows are all inside placeOf's rectangle) or BMW's speed.
  * When the tach's Size / Position reach the corner, the next place that's clear is taken: under the tach, right
  * of it, left of it, above it; on the glass first. With nowhere clear, the place that covers least.
+ * Directions left / right and up / down then move it from the place taken, always (#307: on a Z4's smaller HUD glass
+ * the corner is out of sight, and an offset tried only on the corner snapped back under the tach, so Up seemed dead).
  */
 function navPlaceOf(settings) {
     const w = HudNav.NW, h = HudNav.NH, t = placeOf(settings);
     const dx = clamp(Number(settings.get('hudNavX')) || 0, -400, 100), dy = clamp(Number(settings.get('hudNavY')) || 0, -200, 100);
     const at = (x, y) => ({ x: clamp(Math.round(x), 0, SCENE.w - w), y: clamp(Math.round(y), 0, SCENE.h - h), w: w, h: h });
-    const corner = at(SCENE.navRight - w + dx, SCENE.navBottom - h + dy);
+    const corner = at(SCENE.navRight - w, SCENE.navBottom - h);
     const tries = [corner,
         at(corner.x, t.y + t.h + NAV_GAP),                  // under the tach
         at(t.x + t.w + NAV_GAP, corner.y),                  // right of it
@@ -221,7 +223,7 @@ function navPlaceOf(settings) {
     const cost = (r) => (overlapOf(r, t) + overlapOf(r, SCENE.speed)) * 1000 + outside(r);
     let best = tries[0];
     tries.forEach((r) => { if (cost(r) < cost(best)) best = r; });
-    return best;
+    return at(best.x + dx, best.y + dy);
 }
 /** "hudNav": off / route (while a route runs, the default) / near (under 1 km, and lanes). */
 function navModeOf(settings) { const m = settings.get('hudNav'); return m === 'off' || m === 'near' ? m : 'route'; }
@@ -412,6 +414,20 @@ function optsFrom(settings, drive) {
 function hybridOn(settings, key) { return settings.get('hudHybridSeen') === true && settings.get(key) === true; }
 /** The electrical readouts that need UDS reads (electrical.js start()): { hv, v12 }. */
 function electricalWants(o) { return { hv: !!(o.hvSoc || o.hvPower || o.hvBar), hvSoc: !!o.hvSoc, hvKw: !!(o.hvPower || o.hvBar), v12: !!o.volt12 }; }
+
+// Legacy MDrive ControlDisplayMode, as used by controlDisplayMSystems.
+function mSetupEngineModeOf(raw) {
+    const value = raw && typeof raw === 'object' ? (raw.name === undefined ? raw.value : raw.name) : raw;
+    switch (value) {
+    case 1: case '1': case 'KOMFORT': return 'comfort';
+    case 2: case '2': case 'SPORT':
+    case 3: case '3': case 'SPORT_PLUS': return 'sport';
+    default: return null;
+    }
+}
+
+/** M Setup's engine mode (m, changed at mT) or the driving mode (d, at dT), whichever changed last; either alone. */
+function latestMode(m, mT, d, dT) { return m && (!d || (mT || 0) >= (dT || 0)) ? m : (d || null); }
 
 /**
  * The car's driving mode (FES statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience, a
@@ -1315,4 +1331,4 @@ function start(ctx, src) {
 }
 
 // writeAtomic: kept here too (it moved to files.js in 2.0) for code that calls Hud.writeAtomic
-module.exports = { start, revOf, writeAtomic, navPlaceOf, BMW_SPEED, GLASS, sceneOf, useScene, scene: () => SCENE, optsFrom, PROFILE_KEYS, SETUPS, profileOf, comfortMode, setupMode, profileView, setComfortMode, setSetupMode, migrateProfiles, reactionMs, gearFontOf, M_STYLES, placeOf, outsideGlass, readoutsFor, rpmItem, electricalItems, electricalWants, MAX_READOUTS, METER_STYLES, driveModeOf, calmFor, calmOpts, demoAt, DEMO_MS, demoFrame, shiftCue, drawDown };
+module.exports = { start, revOf, writeAtomic, navPlaceOf, BMW_SPEED, GLASS, sceneOf, useScene, scene: () => SCENE, optsFrom, PROFILE_KEYS, SETUPS, profileOf, comfortMode, setupMode, profileView, setComfortMode, setSetupMode, migrateProfiles, reactionMs, gearFontOf, M_STYLES, placeOf, outsideGlass, readoutsFor, rpmItem, electricalItems, electricalWants, MAX_READOUTS, METER_STYLES, driveModeOf, mSetupEngineModeOf, latestMode, calmFor, calmOpts, demoAt, DEMO_MS, demoFrame, shiftCue, drawDown };
